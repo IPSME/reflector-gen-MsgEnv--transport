@@ -7,19 +7,15 @@
       "$schema": "https://json-schema.org/draft/2019-09/schema",
       "definitions": {
         "_v": {
-          "const": "1"
+          "const": "2"
         },
         "protocols": {
           "type": "object",
           "required": [
-            "ttl_msec",
             "protocols",
             "interfaces"
           ],
           "properties": {
-            "ttl_msec": {
-              "type": "integer"
-            },
             "protocols": {
               "$comment": "the transport protocols serviced (wire spellings, e.g. \"ipsme+tcp+l4end\"); a participant with none states the empty array -- absence is never an omission",
               "type": "array",
