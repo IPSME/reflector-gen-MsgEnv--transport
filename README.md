@@ -13,6 +13,8 @@ checkout  →  choose MsgEnv  →  choose transport  →  choose role  →  choo
 
 ## Quick start
 
+**Windows** (Visual Studio, a multi-config generator — pick Debug/Release at *build* time):
+
 ```sh
 git clone --recursive <repo>
 cmake -B build -G "Visual Studio 17 2022" -A x64 -DNAME=my-reflector -DMSGENV=MQTT -DTRANSPORT=asio -DROLE=client
@@ -22,6 +24,18 @@ cmake --build build --config Debug          # -> build/Debug/my-reflector.exe
 Drop `-G "Visual Studio 17 2022"` to use the default generator. Open `build/<NAME>.sln`
 in Visual Studio if you want the IDE — it is generated *from* these variables, so you
 never hand-edit project GUIDs.
+
+**macOS** (Makefiles, a single-config generator — pick Debug/Release at *configure* time
+with `-DCMAKE_BUILD_TYPE`; no `--config` on the build). This variant is `MSGENV=NSDNC`,
+which needs no broker at all — the ME is the system distributed-notification center:
+
+```sh
+git clone --recursive <repo>
+cmake -S . -B build/os_darwin -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH=build/deps -DNAME=my-reflector -DMSGENV=NSDNC -DTRANSPORT=asio -DROLE=client 
+cmake --build build/os_darwin               # -> build/os_darwin/<NAME>
+```
+
+`-G Xcode` works too (multi-config, like VS) if you want the IDE.
 
 ### The knobs (`CMakeLists.txt`)
 
@@ -37,7 +51,7 @@ The swappable picks are pure string interpolation into the source paths:
 ```cmake
 add_executable(${NAME}
     main.cpp
-    cpp-msgenv-${MSGENV}.git/IPSME_MsgEnv.cpp     # MQTT | sdbus
+    cpp-msgenv-${MSGENV}.git/IPSME_MsgEnv.cpp     # MQTT | sdbus | NSDNC
     cpp-${TRANSPORT}.git/asio_${ROLE}.cpp         # asio_client | asio_server
     ...)
 set_target_properties(${NAME} PROPERTIES OUTPUT_NAME "${NAME}")
@@ -55,11 +69,23 @@ edit** — just point the knob at it.
 
 ### Prerequisites
 
+**Windows:**
+
 - Visual Studio 2022 (MSVC v143).
 - **mosquitto** dev libs at `C:/Program Files/mosquitto` (override with `-DMOSQUITTO=`).
 - **vcpkg** tree at `C:/Users/dev/vcpkg.git/installed/x64-windows` providing
   `nlohmann-json`, `nlohmann-json-schema-validator`, `jsoncons`, `asio`
   (override with `-DVCPKG_ROOT=`).
+
+**macOS** (`MSGENV=NSDNC` — no mosquitto anywhere; NSDNC is a system service):
+
+- Xcode command-line tools (clang).
+- **nlohmann-json** via Homebrew (header-only; the validator's config pulls it in).
+- **`build/deps/`** holding the deps that must NOT come from brew as dylibs (a dylib would
+  leave an installed agent with a broken `/opt/homebrew` dependency):
+  `nlohmann_json_schema_validator` built STATIC (tag 2.3.0) and the standalone **asio**
+  headers. `-DCMAKE_PREFIX_PATH=build/deps` points CMake at it; recipes in
+  the reflector's Makefile (darwin section).
 
 ---
 
@@ -69,18 +95,24 @@ edit** — just point the knob at it.
 `cmake -B build -D...` once, the values are saved in `build/CMakeCache.txt`, and after that:
 
 ```sh
+# Windows (multi-config: the config is a BUILD-time pick)
 cmake -B build -G "Visual Studio 17 2022" -A x64 -DNAME=... -DROLE=...   # once
 cmake --build build --config Debug                                       # repeat freely, no -D
+
+# macOS (single-config Makefiles: the config is a CONFIGURE-time pick, cached like the knobs)
+cmake -S . -B build/os_darwin -DCMAKE_BUILD_TYPE=Release -DNAME=... -DROLE=... -DCMAKE_PREFIX_PATH=build/deps   # once
+cmake --build build/os_darwin                                            # repeat freely, no -D
 ```
 
 Repeated builds need zero `-D`. You only touch `-D` again when you want to **change** a knob
-(or clean + re-edit the defaults).
+(or clean + re-edit the defaults). On macOS that includes `CMAKE_BUILD_TYPE` — switching
+Debug/Release is a re-configure (or a second build dir, e.g. `build/os_darwin-dbg`).
 
-### Debug vs Release — **run the Release build**
+### Debug vs Release — **run the Release build** (a Windows constraint)
 
-The `--config Debug` above is fine for the compile loop, but the **Debug binary segfaults on
-startup and cannot be run** (observed: it dies immediately with an access violation before it
-connects to the broker). Build and run **Release**:
+The `--config Debug` above is fine for the compile loop, but on **Windows** the **Debug binary
+segfaults on startup and cannot be run** (observed: it dies immediately with an access violation
+before it connects to the broker). Build and run **Release**:
 
 ```sh
 cmake --build build --config Release        # -> build/Release/<NAME>.exe
@@ -92,6 +124,10 @@ Debug exe (`/MDd`, `_ITERATOR_DEBUG_LEVEL=2`) loading Release (`/MD`) DLLs is a 
 iterator-debug ABI mismatch, which crashes the moment a std type crosses that boundary.
 Release-against-Release matches, so **the run binary is always `build/Release/<NAME>.exe`**.
 (To run Debug you'd need Debug builds of every vendored DLL — not worth it; build Release.)
+
+**macOS has no such constraint**: nothing is vendored as a Release DLL — the validator links
+static and CoreFoundation is a system framework — so a `-DCMAKE_BUILD_TYPE=Debug` build runs
+fine (in its own build dir, per the single-config note above).
 
 **Editing the `set(... CACHE ...)` defaults works, but only on a *fresh* configure.** That's
 the catch: `CACHE STRING` means "use this *unless already cached*." So if `build/` already
@@ -119,11 +155,24 @@ build**, no `-D` anywhere.
     "cacheVariables": { "NAME": "reflector-client", "MSGENV": "MQTT", "ROLE": "client" } },
   { "name": "server-mqtt", "inherits": "client-mqtt",
     "binaryDir": "build/server-mqtt",
+    "cacheVariables": { "NAME": "reflector-server", "ROLE": "server" } },
+  { "name": "mac", "hidden": true,
+    "cacheVariables": { "CMAKE_BUILD_TYPE": "Release", "CMAKE_PREFIX_PATH": "build/deps" } },
+  { "name": "client-nsdnc", "inherits": "mac",
+    "binaryDir": "build/client-nsdnc",
+    "cacheVariables": { "NAME": "reflector-client", "MSGENV": "NSDNC", "ROLE": "client" } },
+  { "name": "server-nsdnc", "inherits": "client-nsdnc",
+    "binaryDir": "build/server-nsdnc",
     "cacheVariables": { "NAME": "reflector-server", "ROLE": "server" } }
 ]}
 ```
 
-then just `cmake --preset client-mqtt && cmake --build build/client-mqtt`.
+then just `cmake --preset client-mqtt && cmake --build build/client-mqtt` (or
+`--preset server-nsdnc` etc. on the mac). Note the split: the hidden `mac` base carries only
+the *platform* boilerplate (single-config `CMAKE_BUILD_TYPE`, `build/deps`; no generator entry
+= the platform default), while the knobs stay per-combo — each preset is just a saved knob
+combination, exactly like the mqtt pair above. A preset is never *required*: `-DROLE=server`
+on a plain configure line works the same on every platform.
 
 ## Cleaning
 
@@ -227,8 +276,9 @@ combination unchanged.
 
 ## Status
 
-- `CMakeLists.txt` builds the **MQTT / asio / client** combo today (verified).
+- `CMakeLists.txt` builds the **MQTT / asio / client** combo (verified: Windows, Linux)
+  and the **NSDNC / asio / client** combo (verified: macOS) — the `MSGENV` knob swap is
+  proven in both directions, byte-identical public APIs and all.
 - `main.cpp` is currently the client project's `main` **as-is** — not yet reduced to the
-  thin shell above, so `ROLE`/`MSGENV` are effectively pinned to `client`/`MQTT` until
-  the core is extracted and `main` is slimmed. The knobs and layout are in place for that
-  next step.
+  thin shell above, so `ROLE` is effectively pinned to `client` until the core is
+  extracted and `main` is slimmed. The knobs and layout are in place for that next step.
