@@ -45,7 +45,7 @@ endif()
 # ---- sources : the two swappable picks are interpolated from the knobs ----
 add_executable(${NAME}
     main.cpp
-    cpp-msgenv-${MSGENV}.git/IPSME_MsgEnv.cpp            # MSGENV:    MQTT | sdbus
+    cpp-msgenv-${MSGENV}.git/IPSME_MsgEnv.cpp            # MSGENV:    MQTT | sdbus | NSDNC
     cpp-${TRANSPORT}.git/${ASIO_UNIT}.cpp               # TRANSPORT+ROLE: asio_tcp_client | asio_broadcast_server
     cpp-l4end-framing.git/l4end-framing.cpp
     cpp-msg_cache-dedup.git/msg_cache-dedup.cpp
@@ -79,10 +79,9 @@ target_include_directories(${NAME} PRIVATE
 # ---------------------------------------------------------------------------
 # Platform-specific dependencies.
 #
-# NOTE: the *sources* are not yet portable (Windows-isms in main.cpp / g_.hpp /
-# json_msg+ack.cpp: <windows.h>, <rpc.h>, <debugapi.h>, MSVC pragmas, ...).
-# The non-Windows branches below exist only so the project still *generates*
-# (e.g. `cmake -G Xcode` on macOS); they are not expected to compile/link yet.
+# The sources are portable: the Windows-isms (<windows.h>, <rpc.h>, MSVC pragmas)
+# sit behind #ifdef _WIN32, with the POSIX paths proven by the Linux Docker build.
+# Each branch below supplies the per-OS deps.
 # ---------------------------------------------------------------------------
 if (WIN32)
     target_compile_definitions(${NAME} PRIVATE _CRT_SECURE_NO_WARNINGS _WIN32_WINNT=0x0A00)
@@ -97,9 +96,30 @@ if (WIN32)
         VERBATIM)
 
 elseif (APPLE)
-    # TODO macOS: Homebrew mosquitto, libuuid/CFUUID instead of rpcrt4, and
-    # -framework Foundation (+ OBJCXX / .mm) for the NSDNC msgenv.
-    # Sources are not portable yet — this branch just lets the Xcode project generate.
+    # macOS build (this variant: MSGENV=NSDNC). The MsgEnv is the CF distributed-notification
+    # center -- a system framework, so unlike MQTT there is no broker library to link at all.
+    # The validator links STATIC out of build/deps (a brew dylib would leave the installed
+    # agent with a broken /opt/homebrew dependency -- the dvi pattern); asio headers sit there
+    # too. Pass -DCMAKE_PREFIX_PATH=build/deps (see reflector-cpp-MQTT--asio-client's Makefile
+    # darwin section for the build/deps recipes).
+    # uuid_generate(3) lives in libSystem, so unlike Linux there is no libuuid to link.
+    if (NOT MSGENV STREQUAL "NSDNC")
+        message(FATAL_ERROR "APPLE branch is wired for MSGENV=NSDNC only; for MQTT-on-mac see reflector-cpp-MQTT--asio-client (host mosquitto install)")
+    endif()
+    find_package(Threads REQUIRED)
+    find_package(nlohmann_json_schema_validator REQUIRED)   # build/deps, tag 2.3.0
+
+    # standalone asio (no Boost); enable the POSIX SIGINT/SIGTERM handler in main.cpp
+    target_compile_definitions(${NAME} PRIVATE ASIO_STANDALONE POSIX_SIGNAL)
+
+    # header-only asio via CMAKE_PREFIX_PATH (build/deps)
+    find_path(ASIO_INCLUDE_DIR asio.hpp REQUIRED)
+    target_include_directories(${NAME} PRIVATE ${ASIO_INCLUDE_DIR})
+
+    target_link_libraries(${NAME} PRIVATE
+        Threads::Threads
+        "-framework CoreFoundation"
+        nlohmann_json_schema_validator::validator)
 
 elseif (UNIX)
     # Linux (Docker) build. Dependencies come from distro packages plus
