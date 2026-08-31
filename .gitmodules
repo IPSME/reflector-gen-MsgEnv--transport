@@ -22,3 +22,6 @@
 [submodule "cpp-iface-gen.git"]
 	path = cpp-iface-gen.git
 	url = git@gitlab.com:interop-protocols/cpp-iface-gen.git
+[submodule "cpp-msgenv-NSDNC.git"]
+	path = cpp-msgenv-NSDNC.git
+	url = git@github.com:IPSME/cpp-msgenv-NSDNC.git
