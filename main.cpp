@@ -27,6 +27,7 @@ using namespace std::chrono_literals;
 #include "Interface_App.hpp"
 #include "IPSME/IPSME_Bridge.hpp"
 #include "cpp-EventLog.git/Null_EventLog.hpp"
+#include "version.h"   // VERSION_MAJOR/MINOR/PATCH/SUFFIX (shared template, same as cpp-iface-gen.git/version.h)
 #if defined(ROLE_SERVER)
   #include "cpp-asio.git/asio_broadcast_server.h"
   using transport_t = asio_broadcast_server;
@@ -51,6 +52,7 @@ duplicate g_duplicate;
 #endif
 static constexpr const char* kpsz_PARTICIPANT_ = BUILD_NAME;          // == build NAME (-DNAME)
 static const std::string     ks_INSTANCE_      = JSON::gen_uuid();    // fresh random GUID per run
+static constexpr const char* kpsz_VERSION_     = TOSTR(VERSION_MAJOR) "." TOSTR(VERSION_MINOR) "." TOSTR(VERSION_PATCH) VERSION_SUFFIX;   // same shape as cpp-iface-gen's GEN_VERSION (build number omitted)
 
 // reflector server we bridge MQTT <-> TCP with
 static constexpr const char*    kpsz_REFLECTOR_ADDRESS = "127.0.0.1";
@@ -210,6 +212,8 @@ int main(int argc, char* argv[])
     unsigned short us_port = kus_REFLECTOR_PORT;
     if (argc > 1)
         us_port = static_cast<unsigned short>(std::atoi(argv[1]));
+
+    std::cout << __func__ << ": " << kpsz_PARTICIPANT_ << " v" << kpsz_VERSION_ << " starting" << std::endl;
 
 #ifdef POSIX_SIGNAL
     struct sigaction sa;
