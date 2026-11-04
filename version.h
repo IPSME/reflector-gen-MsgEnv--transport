@@ -1,11 +1,12 @@
 // version.h
 #pragma once
 
-#define VERSION_MAJOR     0
+#define VERSION_MAJOR     3
 #define VERSION_MINOR     0
-#define VERSION_PATCH     0
+#define VERSION_PATCH     18
 #define VERSION_BUILD     0       // will be auto-incremented
 #define VERSION_SUFFIX    ""
+/* Updated to 3.0.18 on 2026-11-04 11:13 */
 
 // Helper macros for resource compiler
 #define _TOSTR(x)   #x
