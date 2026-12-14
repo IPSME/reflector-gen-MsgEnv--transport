@@ -28,3 +28,6 @@
 [submodule "websocketpp.git"]
 	path = websocketpp.git
 	url = https://github.com/zaphoyd/websocketpp.git
+[submodule "cpp-ws.git"]
+	path = cpp-ws.git
+	url = git@gitlab.com:interop-protocols/cpp-ws.git
