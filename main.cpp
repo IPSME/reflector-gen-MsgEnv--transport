@@ -200,7 +200,7 @@ private:
 //----------------------------------------------------------------------------------------------------------------
 // mark main()
 
-bool gb_quit_ = false;
+std::atomic<bool> gb_quit_ = false;   // set by the signal handler (its own thread on Windows), read by the main loop
 
 void handler_sigint_(int s)
 {
@@ -230,7 +230,9 @@ int main(int argc, char* argv[])
     sigaction(SIGINT,  &sa, NULL);
     sigaction(SIGTERM, &sa, NULL);   // so `docker stop` shuts the server down cleanly
 #else
-    //signal(SIGINT, handler_sigint_);
+    // Windows: the CRT runs the handler on its own thread and resets SIGINT to default after one
+    // delivery, so a second ^C terminates the process outright.
+    signal(SIGINT, handler_sigint_);
 #endif
 
     try {
