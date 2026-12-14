@@ -22,32 +22,39 @@ set(MOSQUITTO  "C:/Program Files/mosquitto"                   CACHE PATH "mosqui
 
 message(STATUS "reflector: NAME=${NAME}  MSGENV=${MSGENV}  TRANSPORT=${TRANSPORT}  ROLE=${ROLE}")
 
-# the asio transport units were renamed (client -> tcp_client, server -> broadcast_server);
-# map the ROLE knob to the corresponding unit stem.
-if (ROLE STREQUAL "server")
-    set(ASIO_UNIT "asio_broadcast_server")
+# map the TRANSPORT + ROLE knobs to the corresponding unit stem (the supported builds, spelled out).
+if (TRANSPORT STREQUAL "ws")
+    if (NOT ROLE STREQUAL "server")
+        message(FATAL_ERROR "TRANSPORT=ws supports ROLE=server only; cpp-ws.git has no client unit")
+    endif()
+    set(TRANSPORT_UNIT "ws_broadcast_server")
+elseif (ROLE STREQUAL "server")
+    set(TRANSPORT_UNIT "asio_broadcast_server")
 else()
-    set(ASIO_UNIT "asio_tcp_client")
+    set(TRANSPORT_UNIT "asio_tcp_client")
 endif()
 
 # the on-wire protocol this reflector's transport speaks -- the MessagingEnv touch filter serves only
 # participants of THIS protocol. It is a property of the chosen TRANSPORT, so it is derived here and
 # injected into the source as BUILD_PROTOCOL1 + BUILD_PROTOCOL2: two accepted wire spellings of the
 # SAME protocol (equal when there is only one). PROTOCOL1 is the canonical spelling.
+# The framing is a property of the TRANSPORT too: ws frames its own messages, asio TCP needs l4end.
 if (TRANSPORT STREQUAL "ws")
-    set(PROTOCOL1 "ws")         # TODO: confirm the exact ws wire-protocol string when the ws transport lands
-    set(PROTOCOL2 "ws")         # no alternate spelling
+    set(PROTOCOL1 "ipsme+ws")   # WebSocket (RFC 6455), one message per TEXT frame
+    set(PROTOCOL2 "ws")         # bare spelling, also served
+    set(FRAMING_SOURCES "")
 else()
     set(PROTOCOL1 "ipsme+tcp+l4end")  # asio TCP + l4end framing
     set(PROTOCOL2 "tcp+l4end")        # pre-"ipsme+" spelling, also served
+    set(FRAMING_SOURCES cpp-l4end-framing.git/l4end-framing.cpp)
 endif()
 
 # ---- sources : the two swappable picks are interpolated from the knobs ----
 add_executable(${NAME}
     main.cpp
     cpp-msgenv-${MSGENV}.git/IPSME_MsgEnv.cpp            # MSGENV:    MQTT | sdbus | NSDNC
-    cpp-${TRANSPORT}.git/${ASIO_UNIT}.cpp               # TRANSPORT+ROLE: asio_tcp_client | asio_broadcast_server
-    cpp-l4end-framing.git/l4end-framing.cpp
+    cpp-${TRANSPORT}.git/${TRANSPORT_UNIT}.cpp           # TRANSPORT+ROLE: asio_tcp_client | asio_broadcast_server | ws_broadcast_server
+    ${FRAMING_SOURCES}
     cpp-msg_cache-dedup.git/msg_cache-dedup.cpp
     cpp-json-msg.git/json_msg+ack.cpp
 )
@@ -66,6 +73,15 @@ target_compile_definitions(${NAME} PRIVATE
 # expose the role to the source as ROLE_SERVER / ROLE_CLIENT
 string(TOUPPER "${ROLE}" ROLE_UC)
 target_compile_definitions(${NAME} PRIVATE ROLE_${ROLE_UC})
+
+# expose the transport to the source as TRANSPORT_ASIO / TRANSPORT_WS
+string(TOUPPER "${TRANSPORT}" TRANSPORT_UC)
+target_compile_definitions(${NAME} PRIVATE TRANSPORT_${TRANSPORT_UC})
+
+# websocketpp is header-only (its asio dependency comes from the per-platform branch below)
+if (TRANSPORT STREQUAL "ws")
+    target_include_directories(${NAME} PRIVATE websocketpp.git)
+endif()
 
 # project-local include dirs (portable across platforms)
 target_include_directories(${NAME} PRIVATE

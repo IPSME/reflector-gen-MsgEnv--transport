@@ -43,18 +43,32 @@ cmake --build build/os_darwin               # -> build/os_darwin/<NAME>
 |--------------|-------------|----------------------------------------------------|
 | `NAME`       | `reflector` | project **and** output `.exe` name (one variable)  |
 | `MSGENV`     | `MQTT`      | message environment (`MQTT` \| `sdbus` \| `NSDNC`) — selects `cpp-msgenv-${MSGENV}.git` |
-| `TRANSPORT`  | `asio`      | transport library — selects `cpp-${TRANSPORT}.git` |
-| `ROLE`       | `client`    | `client` \| `server` — selects `asio_${ROLE}.cpp`  |
+| `TRANSPORT`  | `asio`      | transport (`asio` \| `ws`) — selects `cpp-${TRANSPORT}.git` |
+| `ROLE`       | `client`    | `client` \| `server` — with `TRANSPORT`, selects the transport unit |
 
-The swappable picks are pure string interpolation into the source paths:
+The swappable picks are string interpolation into the source paths; `TRANSPORT` + `ROLE`
+map to one of the supported transport units:
+
+| `TRANSPORT` | `ROLE`   | unit                    | wire protocol (Discovery)        | default port |
+|-------------|----------|-------------------------|----------------------------------|--------------|
+| `asio`      | `client` | `asio_tcp_client`       | `ipsme+tcp+l4end` \| `tcp+l4end` | —            |
+| `asio`      | `server` | `asio_broadcast_server` | `ipsme+tcp+l4end` \| `tcp+l4end` | 4999         |
+| `ws`        | `server` | `ws_broadcast_server`   | `ipsme+ws` \| `ws`               | 8023         |
 
 ```cmake
 add_executable(${NAME}
     main.cpp
     cpp-msgenv-${MSGENV}.git/IPSME_MsgEnv.cpp     # MQTT | sdbus | NSDNC
-    cpp-${TRANSPORT}.git/asio_${ROLE}.cpp         # asio_client | asio_server
+    cpp-${TRANSPORT}.git/${TRANSPORT_UNIT}.cpp    # asio_tcp_client | asio_broadcast_server | ws_broadcast_server
     ...)
 set_target_properties(${NAME} PROPERTIES OUTPUT_NAME "${NAME}")
+```
+
+The WebSocket server variant (`websocketpp.git` submodule on the same asio; no l4end framing):
+
+```sh
+cmake -B build-ws -G "Visual Studio 17 2022" -A x64 -DNAME=ws-server--MQTT -DMSGENV=MQTT -DTRANSPORT=ws -DROLE=server
+cmake --build build-ws --config Release     # -> build-ws/Release/ws-server--MQTT.exe  (listens on 8023; argv[1] overrides)
 ```
 
 Adding a new transport or msgenv later = a new sibling folder, **no `CMakeLists.txt`
@@ -279,6 +293,7 @@ combination unchanged.
 - `CMakeLists.txt` builds the **MQTT / asio / client** combo (verified: Windows, Linux)
   and the **NSDNC / asio / client** combo (verified: macOS) — the `MSGENV` knob swap is
   proven in both directions, byte-identical public APIs and all.
+- The **MQTT / ws / server** combo builds and reflects both ways (verified: Windows only).
 - `main.cpp` is currently the client project's `main` **as-is** — not yet reduced to the
   thin shell above, so `ROLE` is effectively pinned to `client` until the core is
   extracted and `main` is slimmed. The knobs and layout are in place for that next step.

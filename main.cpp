@@ -28,7 +28,10 @@ using namespace std::chrono_literals;
 #include "IPSME/IPSME_Bridge.hpp"
 #include "cpp-EventLog.git/Null_EventLog.hpp"
 #include "version.h"   // VERSION_MAJOR/MINOR/PATCH/SUFFIX (shared template, same as cpp-iface-gen.git/version.h)
-#if defined(ROLE_SERVER)
+#if defined(TRANSPORT_WS)
+  #include "cpp-ws.git/ws_broadcast_server.h"
+  using transport_t = ws_broadcast_server;
+#elif defined(ROLE_SERVER)
   #include "cpp-asio.git/asio_broadcast_server.h"
   using transport_t = asio_broadcast_server;
 #else
@@ -36,7 +39,7 @@ using namespace std::chrono_literals;
   using transport_t = asio_tcp_client;
 #endif
 
-// the asio TCP transport; created in main(), reached by the MQTT-side callback below
+// the transport (asio TCP or ws); created in main(), reached by the MQTT-side callback below
 transport_t* g_ptr_asio = nullptr;
 
 duplicate g_duplicate;
@@ -56,7 +59,11 @@ static constexpr const char* kpsz_VERSION_     = TOSTR(VERSION_MAJOR) "." TOSTR(
 
 // reflector server we bridge MQTT <-> TCP with
 static constexpr const char*    kpsz_REFLECTOR_ADDRESS = "127.0.0.1";
+#if defined(TRANSPORT_WS)
+static constexpr unsigned short kus_REFLECTOR_PORT     = 8023;
+#else
 static constexpr unsigned short kus_REFLECTOR_PORT     = 4999;
+#endif
 
 //----------------------------------------------------------------------------------------------------------------
 
@@ -208,7 +215,7 @@ void handler_sigint_(int s)
 
 int main(int argc, char* argv[])
 {
-    // optional first arg = <tcp-port> (the asio listener); default kus_REFLECTOR_PORT
+    // optional first arg = <tcp-port> (the transport's listener); default kus_REFLECTOR_PORT
     unsigned short us_port = kus_REFLECTOR_PORT;
     if (argc > 1)
         us_port = static_cast<unsigned short>(std::atoi(argv[1]));
