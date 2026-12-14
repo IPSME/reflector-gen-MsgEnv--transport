@@ -1,4 +1,4 @@
-# reflector-cpp-MsgEnv--transport
+# reflector-gen-MsgEnv--transport
 
 A single, configurable reflector that bridges a **message environment** (MQTT, sdbus, …)
 with a **transport** (asio client, asio server, ws, …). Instead of forking the whole

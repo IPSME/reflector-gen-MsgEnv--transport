@@ -1,4 +1,4 @@
-// reflector-cpp-MQTT--asio-client : bridges an MQTT message environment with a TCP (asio) reflector server.
+// reflector-gen-MsgEnv--transport : bridges a message environment (MQTT, sdbus, ...) with a transport (asio client, asio server, ws, ...).
 //
 
 #include <cassert>

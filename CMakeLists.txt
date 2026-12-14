@@ -100,11 +100,11 @@ elseif (APPLE)
     # center -- a system framework, so unlike MQTT there is no broker library to link at all.
     # The validator links STATIC out of build/deps (a brew dylib would leave the installed
     # agent with a broken /opt/homebrew dependency -- the dvi pattern); asio headers sit there
-    # too. Pass -DCMAKE_PREFIX_PATH=build/deps (see reflector-cpp-MQTT--asio-client's Makefile
+    # too. Pass -DCMAKE_PREFIX_PATH=build/deps (see reflector-gen-MQTT--asio-client's Makefile
     # darwin section for the build/deps recipes).
     # uuid_generate(3) lives in libSystem, so unlike Linux there is no libuuid to link.
     if (NOT MSGENV STREQUAL "NSDNC")
-        message(FATAL_ERROR "APPLE branch is wired for MSGENV=NSDNC only; for MQTT-on-mac see reflector-cpp-MQTT--asio-client (host mosquitto install)")
+        message(FATAL_ERROR "APPLE branch is wired for MSGENV=NSDNC only; for MQTT-on-mac see reflector-gen-MQTT--asio-client (host mosquitto install)")
     endif()
     find_package(Threads REQUIRED)
     find_package(nlohmann_json_schema_validator REQUIRED)   # build/deps, tag 2.3.0
